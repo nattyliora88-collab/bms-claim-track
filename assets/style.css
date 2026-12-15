@@ -1,0 +1,603 @@
+/* ===== ฟอนต์ Sarabun (Google Fonts) ฝังไฟล์ไว้ในระบบ =====
+   ***ห้ามลิงก์ fonts.googleapis.com*** โรงพยาบาลไม่มีเน็ต โหลดไม่ขึ้นแล้วจะตกไปใช้ฟอนต์สำรองเงียบ ๆ
+   ของเดิมประกาศ font-family: "Sarabun" ไว้แล้วแต่ไม่มี @font-face จึงไปหาฟอนต์ที่ติดตั้งในเครื่อง
+   เครื่องไหนไม่มีก็ตกไปใช้ Leelawadee UI (3 พ.ย. 2569 mazza ทักว่าฟอนต์ไม่เปลี่ยน)
+   path อ้างอิงจากที่อยู่ของไฟล์ css นี้ -> fonts/ ไม่ใช่ assets/fonts/ */
+@font-face{font-family:"Sarabun";font-weight:400;font-display:swap;src:url(fonts/sarabun-thai-400.woff2) format("woff2");unicode-range:U+0E01-0E5B,U+200C-200D,U+25CC}
+@font-face{font-family:"Sarabun";font-weight:600;font-display:swap;src:url(fonts/sarabun-thai-600.woff2) format("woff2");unicode-range:U+0E01-0E5B,U+200C-200D,U+25CC}
+@font-face{font-family:"Sarabun";font-weight:700;font-display:swap;src:url(fonts/sarabun-thai-700.woff2) format("woff2");unicode-range:U+0E01-0E5B,U+200C-200D,U+25CC}
+@font-face{font-family:"Sarabun";font-weight:400;font-display:swap;src:url(fonts/sarabun-latin-400.woff2) format("woff2");unicode-range:U+0000-00FF,U+2000-206F,U+20AC,U+2122,U+2212}
+@font-face{font-family:"Sarabun";font-weight:600;font-display:swap;src:url(fonts/sarabun-latin-600.woff2) format("woff2");unicode-range:U+0000-00FF,U+2000-206F,U+20AC,U+2122,U+2212}
+@font-face{font-family:"Sarabun";font-weight:700;font-display:swap;src:url(fonts/sarabun-latin-700.woff2) format("woff2");unicode-range:U+0000-00FF,U+2000-206F,U+20AC,U+2122,U+2212}
+
+/* claim_track - หน้าจอติดตามการส่งเบิกตามกองทุน
+   จานสีผ่าน validate_palette.js (light, surface #ffffff) ครบทุกข้อ:
+   #008300 / #4a3aa7 / #2a78d6 / #e34948 / #eda100
+   - ของสิ่งเดียวกันใช้สีเดียวกันทั้งหน้า (KPI / กราฟ / หัวตาราง)
+   - ตัวหนังสือไม่ใส่สีของกราฟ สีอยู่ที่ตัวแท่ง/จุดข้างๆ เท่านั้น
+*/
+
+:root {
+  --bg:        #f2f5f4;
+  --card:      #ffffff;
+  --line:      #e0e5e3;
+  --line-soft: #edf1ef;
+  --ink:       #0b0b0b;
+  --ink-2:     #4f5c59;
+  --ink-3:     #86918e;
+
+  /* โทนหลัก: เขียวเทอร์คอยส์ */
+  --teal-900:  #0a3c39;   /* แถบหัว / แถวรวม / การ์ดรายได้ */
+  --teal-700:  #0e6157;
+  --teal-600:  #127f72;
+  --teal-ink:  #0f766e;   /* ใช้เป็นสีตัวอักษร (คอนทราสต์ 5.5:1 บนพื้นขาว) */
+  --teal-450:  #0d9488;   /* ส่วนทึบของแท่งกราฟ = ส่งเบิกแล้ว */
+  --teal-250:  #72bfb6;
+  --teal-soft: #e2f4f1;
+
+  /* ยังไม่ได้ส่ง - ใช้คนละเนื้อสีไปเลย ไม่ใช่เขียวอ่อน
+     คู่ #0d9488 + #eda100 ผ่าน validate_palette.js ทุกข้อ
+     (ΔE ตาปกติ 27.4 / ตาบอดสี protan 16.7 - ของเดิมเขียวอ่อนได้แค่ 15.4/14.4 และตกเกณฑ์ความอิ่มสี) */
+  --amber-450: #eda100;
+  --amber-soft:#fdf3dc;
+  --amber-ink: #8a5c00;
+
+  /* สีสถานะ (ใช้กับ "แท่ง/จุด/ป้าย" เท่านั้น) */
+  --c-cc:      #e34948;
+
+  --r:  14px;
+  --sh: 0 1px 2px rgba(11,11,11,.04), 0 10px 26px -14px rgba(10,60,57,.20);
+}
+
+/* map: คลาส s-* -> --tone (สีแท่ง), --tone-soft (พื้นอ่อน), --tone-ink (สีตัวอักษรที่อ่านออก) */
+.s-sent   { --tone: var(--teal-450); --tone-soft: var(--teal-soft); --tone-ink: var(--teal-ink); }
+.s-unsent { --tone: var(--amber-450); --tone-soft: var(--amber-soft); --tone-ink: var(--amber-ink); }
+.s-cc     { --tone: var(--c-cc);     --tone-soft: #fdeceb;          --tone-ink: #c22e2d; }
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: "Sarabun", "Noto Sans Thai", "Leelawadee UI", system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-size: 15px;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+}
+
+.wrap { max-width: 1680px; margin: 0 auto; padding: 0 22px; }
+.num  { font-variant-numeric: tabular-nums; }
+.muted{ color: var(--ink-3); font-size: 13.5px; }
+.hide { display: none !important; }
+
+/* ---------- Top bar ---------- */
+.topbar {
+  background: linear-gradient(120deg, #0a3c39 0%, #0e6157 48%, #127f72 100%);
+  color: #fff;
+}
+.topbar-in { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 18px 22px; }
+.brand { display: flex; align-items: center; gap: 14px; }
+.brand-mark {
+  width: 46px; height: 46px; flex: none;
+  display: grid; place-items: center; border-radius: 12px;
+  background: rgba(255,255,255,.15); border: 1px solid rgba(255,255,255,.24);
+  font-weight: 700; font-size: 16px; letter-spacing: .5px;
+}
+.topbar h1 { margin: 0; font-size: 21px; font-weight: 700; }
+.topbar .sub { margin: 2px 0 0; font-size: 13.5px; color: rgba(255,255,255,.8); }
+.topbar-act { display: flex; gap: 8px; flex-wrap: wrap; }
+
+.btn {
+  border-radius: 10px; padding: 9px 17px;
+  font: inherit; font-size: 14px; font-weight: 600;
+  cursor: pointer; transition: .16s ease; border: 1px solid transparent; white-space: nowrap;
+}
+.btn.ghost { background: rgba(255,255,255,.12); border-color: rgba(255,255,255,.30); color: #fff; }
+.btn.ghost:hover { background: rgba(255,255,255,.22); }
+.btn.solid { background: #fff; color: var(--teal-900); }
+.btn.solid:hover { background: var(--teal-soft); }
+
+/* ---------- Month tabs ---------- */
+.tabs { display: flex; gap: 6px; padding-top: 16px; flex-wrap: wrap; }
+.tab {
+  text-decoration: none; color: var(--ink-2);
+  background: rgba(255,255,255,.6);
+  border: 1px solid var(--line); border-bottom: none;
+  padding: 10px 22px; border-radius: 11px 11px 0 0;
+  font-weight: 600; font-size: 15px; transition: .16s ease;
+}
+.tab:hover { background: #fff; color: var(--ink); }
+.tab.on { background: #fff; color: var(--teal-ink); box-shadow: 0 -3px 0 var(--teal-450) inset; }
+/* เดือนก่อนขึ้น HOSxP XE - คีย์มือ ดึงอัตโนมัติไม่ได้ */
+.tab.legacy { color: var(--ink-3); }
+.tab.legacy::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 7px;
+                      border-radius: 50%; background: var(--ink-3); vertical-align: middle; }
+.tab.legacy.on { color: var(--ink-2); box-shadow: 0 -3px 0 var(--ink-3) inset; }
+.legacy-note { background: #f1f5f4; color: var(--ink-2); border: 1px solid var(--line);
+               border-radius: 10px; padding: 12px 16px; margin: 18px 0 0; }
+
+/* ---------- Cards ---------- */
+.card {
+  background: var(--card); border: 1px solid var(--line);
+  border-radius: var(--r); box-shadow: var(--sh);
+  margin-bottom: 18px; overflow: hidden;
+}
+.card-head {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 14px;
+  padding: 14px 18px; border-bottom: 1px solid var(--line-soft);
+}
+.card-head h2 { margin: 0; font-size: 16px; font-weight: 700; }
+.head-sub { margin: 4px 0 0; font-size: 13px; color: var(--ink-3); }
+
+/* ---------- ตัวเลขหลัก 3 ตัว ---------- */
+.headline { display: grid; grid-template-columns: 1.05fr 1fr 1fr 1fr 1fr 1fr; margin: 18px 0; }
+@media (max-width: 1600px) { .headline { grid-template-columns: repeat(3, 1fr); } .hl:nth-child(3n+1) { border-left: none; } }
+@media (max-width: 1000px) { .headline { grid-template-columns: 1fr 1fr; } .hl:nth-child(2n+1) { border-left: none; } }
+.hl { padding: 22px 26px; border-left: 1px solid var(--line-soft); }
+.hl:first-child { border-left: none; }
+.hl-label { display: block; font-size: 14.5px; color: var(--ink-2); font-weight: 600; }
+.hl-val { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap;
+          margin: 9px 0 8px; font-size: 34px; font-weight: 700; letter-spacing: -.6px; }
+.hero .hl-val { font-size: 54px; letter-spacing: -1.6px; color: var(--teal-900); }
+.hl-val em { font-style: normal; font-size: 16px; font-weight: 600; color: var(--ink-3); letter-spacing: 0; }
+.hero .hl-val em { font-size: 20px; }
+.hl-sub { display: block; font-size: 13.5px; color: var(--ink-3); }
+.tag { font-size: 14.5px; font-weight: 700; padding: 3px 11px; border-radius: 999px;
+       color: var(--tone-ink); background: var(--tone-soft); letter-spacing: 0;
+       font-variant-numeric: tabular-nums; }
+
+/* ---------- กราฟความคืบหน้าการส่งเบิก ---------- */
+.legend { display: flex; flex-wrap: wrap; gap: 6px 18px; flex: none; }
+.lg { display: inline-flex; align-items: center; gap: 8px; font-size: 13.5px; color: var(--ink-2); }
+.lg i { width: 12px; height: 12px; border-radius: 3px; background: var(--tone); flex: none;
+        box-shadow: inset 0 0 0 1px rgba(11,11,11,.08); }
+
+.mlist { padding: 14px 26px 6px; }
+.mrow { display: grid; grid-template-columns: 168px 1fr 60px 92px;
+        align-items: center; gap: 16px; padding: 8px 0; }
+.mrow.mhead { padding: 0 0 6px; }
+.mrow.mhead .mpct, .mrow.mhead .mamt { font-size: 12.5px; color: var(--ink-3); font-weight: 600; }
+.vname { font-size: 14.5px; color: var(--ink); text-align: right;
+         overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mplot { display: flex; align-items: center; }
+.mbar { height: 24px; border-radius: 5px; background: var(--amber-450); flex: none;
+        min-width: 6px; transition: filter .14s ease; }
+.mbar:hover, .mbar:focus-visible { filter: brightness(.94); outline: none; }
+.mbar:focus-visible { box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--teal-450); }
+/* ช่องว่างสีพื้น 2px คั่นรอยต่อ ให้ขอบสองสีคมขึ้นอีกชั้น (นอกเหนือจากเนื้อสีที่ต่างกันแล้ว) */
+.mfill { display: block; height: 100%; background: var(--teal-450); border-radius: 5px 0 0 5px;
+         box-shadow: 2px 0 0 #fff; }
+.mfill[style*="width:100"] { border-radius: 5px; box-shadow: none; }
+.mfill[style*="width:0%"]  { box-shadow: none; }
+.mpct { font-size: 14.5px; font-weight: 700; color: var(--ink); text-align: right;
+        font-variant-numeric: tabular-nums; }
+.mpct.zero { color: var(--ink-3); font-weight: 500; }
+.mamt { font-size: 14.5px; color: var(--ink-2); text-align: right; font-variant-numeric: tabular-nums; }
+
+.chart-note { margin: 12px 26px 18px; font-size: 12.5px; color: var(--ink-3); }
+.pill { display: inline-block; padding: 3px 13px; border-radius: 999px; font-size: 12px; font-weight: 700;
+        letter-spacing: .6px; background: var(--teal-900); color: #fff; }
+
+/* ---------- Table ---------- */
+.table-scroll { overflow: auto; max-height: 74vh; }
+.grid { border-collapse: separate; border-spacing: 0; width: 100%; font-size: 14px; }
+/* ช่องไฟแคบลงจาก 13px ให้คอลัมน์ลงจอได้โดยไม่ต้องเลื่อนแนวนอน
+   (28 ก.ย. 2569 คอลัมน์ท้ายสุดโดนตัดหาย ต้องลากแถบเลื่อนตามหา) */
+.grid th, .grid td { padding: 10px 9px; white-space: nowrap; }
+/* เลขทุกหลักกว้างเท่ากัน คอลัมน์เงินจะไม่ขยับไปมาตอนตัวเลขเปลี่ยน */
+.grid tbody td, .grid tfoot td, .grid tfoot th { font-variant-numeric: tabular-nums; }
+
+.grid thead th { position: sticky; background: #fff; z-index: 3; font-weight: 700; }
+.grid thead tr.gr th { top: 0; font-size: 13px; padding: 9px 13px; }
+.grid thead tr.ch th { top: 37px; font-size: 12.5px; font-weight: 600; color: var(--ink-2);
+                       border-bottom: 2px solid var(--line); vertical-align: bottom;
+                       white-space: normal; min-width: 100px; max-width: 138px; text-align: right; }
+/* หัวกลุ่มคอลัมน์: เทาเรียบทั้งหมด ไม่แย่งสายตากับกราฟ */
+.grid thead tr.gr th.g { text-align: center; color: var(--ink-2); background: #f1f5f4;
+                         border-bottom: 1px solid var(--line-soft); }
+.grid thead tr.gr th.g + th.g { border-left: 2px solid #fff; }
+
+.grid .sticky { position: sticky; left: 0; z-index: 4; background: #fff; }
+.grid thead .sticky { z-index: 6; border-bottom: 2px solid var(--line); }
+.grid .c-name { text-align: left; min-width: 200px; font-weight: 600; box-shadow: 1px 0 0 var(--line); }
+
+.grid tbody td { border-bottom: 1px solid var(--line-soft); text-align: right; color: var(--ink); }
+.grid tbody td.is-int { color: var(--ink-2); }
+.grid tbody tr.data-row th.c-name { border-bottom: 1px solid var(--line-soft); font-weight: 500; }
+.grid tbody tr.data-row:hover td, .grid tbody tr.data-row:hover th { background: #f2faf8; }
+
+.sec-head th { background: #eef4f2 !important; padding: 8px 13px !important; text-align: left;
+               border-bottom: 1px solid var(--line); box-shadow: none !important; }
+.sum-row td, .sum-row th { background: var(--teal-soft) !important; font-weight: 700;
+                           border-top: 1px solid #b9e0da; border-bottom: 1px solid #b9e0da !important; }
+.grand-row td, .grand-row th { background: var(--teal-900) !important; color: #fff; font-weight: 700;
+                               border: none !important; font-size: 14.5px; }
+.grid tfoot th, .grid tfoot td { position: sticky; bottom: 0; z-index: 5; }
+.grid tfoot th.sticky { z-index: 7; }
+
+.grid td input {
+  width: 100%; min-width: 88px; border: 1px solid var(--teal-450); border-radius: 6px;
+  padding: 5px 8px; text-align: right; font: inherit; font-variant-numeric: tabular-nums;
+  background: #fff; color: var(--ink);
+}
+.grid td input:focus { outline: 2px solid rgba(13,148,136,.28); outline-offset: 1px; }
+body.editing .sum-row td, body.editing .grand-row td { opacity: .55; }
+
+/* ---------- Cash / Revenue ---------- */
+.cash-wrap { display: grid; grid-template-columns: 1.4fr 1fr; gap: 18px; }
+.cash-list { list-style: none; margin: 0; padding: 6px 20px 18px; }
+.cash-list li { display: flex; justify-content: space-between; align-items: center; gap: 16px;
+                padding: 12px 0; border-bottom: 1px dashed var(--line); font-size: 15px; }
+.cash-list li:last-child { border-bottom: none; }
+.cash-list b { font-size: 18px; font-weight: 700; }
+.cash-list b.warn { color: #c22e2d; }
+.cash-list li.total { border-top: 2px solid var(--line); margin-top: 4px; padding-top: 14px; }
+.cash-list li.total b { font-size: 20px; color: var(--teal-ink); }
+
+.revenue { background: linear-gradient(140deg, #0a3c39, #12857a); border-color: #0a3c39; color: #fff; }
+.revenue .card-head { border-bottom-color: rgba(255,255,255,.16); }
+.revenue .card-head h2 { color: rgba(255,255,255,.92); }
+.rev-val { padding: 18px 20px 2px; font-size: 36px; font-weight: 700; letter-spacing: -.7px; }
+.rev-sub { padding: 0 20px 15px; font-size: 13.5px; color: rgba(255,255,255,.72); }
+.rev-note { display: flex; justify-content: space-between; margin: 0 20px 20px; padding: 11px 15px;
+            background: rgba(255,255,255,.12); border-radius: 10px; font-size: 13.5px; }
+.rev-note b { font-variant-numeric: tabular-nums; }
+
+.stamp { color: var(--ink-3); font-size: 13px; padding: 4px 0 30px; }
+/* ช่องติ๊กอัปเดตหน้าเอง - อยู่บรรทัดเดียวกับป้ายบอกความสดของข้อมูล */
+.autolbl { cursor: pointer; user-select: none; }
+.autolbl input { vertical-align: -1px; margin-right: 3px; }
+.autolbl .muted { font-variant-numeric: tabular-nums; }
+
+
+/* ---------- หน้าตั้งค่า / ดึงข้อมูล ---------- */
+.pad { padding: 16px 22px 20px; }
+.flash { background: var(--teal-soft); color: var(--teal-ink); border: 1px solid #b9e0da;
+         border-radius: 10px; padding: 12px 16px; margin: 18px 0 0; font-weight: 600; }
+.err-box { background: #fdeceb; color: #a32220; border: 1px solid #f3c3c1;
+           border-radius: 10px; padding: 12px 16px; margin: 0 0 14px; }
+.btn.dark { background: var(--teal-900); color: #fff; margin-top: 16px; }
+.btn.dark:hover { background: var(--teal-700); }
+.btn.plain { background: none; border-color: var(--line); color: var(--ink-2); margin-top: 16px; }
+a.btn { text-decoration: none; display: inline-block; }
+
+.kv { list-style: none; margin: 0; padding: 0; }
+.kv li { display: flex; justify-content: space-between; gap: 16px; padding: 9px 0;
+         border-bottom: 1px dashed var(--line); font-size: 14px; }
+.kv li:last-child { border-bottom: none; }
+.kv span { color: var(--ink-2); }
+
+table.plain { width: 100%; border-collapse: collapse; font-size: 14px; }
+table.plain th, table.plain td { padding: 9px 12px; border-bottom: 1px solid var(--line-soft); text-align: left; }
+table.plain thead th { color: var(--ink-2); font-size: 13px; background: #f1f5f4; border-bottom: 1px solid var(--line); }
+table.plain td.n, table.plain th.n { text-align: right; font-variant-numeric: tabular-nums; }
+table.plain .mono { font-family: ui-monospace, Consolas, monospace; font-size: 13px; }
+table.plain input[type=text], table.plain input[type=date], table.plain select {
+  font: inherit; font-size: 14px; padding: 5px 8px; border: 1px solid var(--line);
+  border-radius: 7px; background: #fff; color: var(--ink);
+}
+table.plain select:focus, table.plain input:focus { outline: 2px solid rgba(13,148,136,.28); border-color: var(--teal-450); }
+table.compare tfoot td { font-weight: 700; border-top: 2px solid var(--line); background: var(--teal-soft); }
+.d-up   { color: var(--teal-ink); font-weight: 600; }
+.d-down { color: #c22e2d; font-weight: 600; }
+.d-same { color: var(--ink-3); }
+
+.tools { display: flex; align-items: center; gap: 14px; margin: 0 0 12px; }
+.tools input[type=search] { font: inherit; font-size: 14px; padding: 8px 12px; width: 280px;
+                            border: 1px solid var(--line); border-radius: 9px; }
+.tools input[type=search]:focus { outline: 2px solid rgba(13,148,136,.28); border-color: var(--teal-450); }
+.scroll-box { max-height: 460px; overflow: auto; border: 1px solid var(--line); border-radius: 10px; }
+.scroll-box thead th { position: sticky; top: 0; z-index: 2; }
+.confirm { display: flex; gap: 10px; align-items: center; }
+.addmonth { display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
+            border-top: 1px solid var(--line); padding-top: 16px; }
+.addmonth input { font: inherit; font-size: 14px; padding: 7px 10px;
+                  border: 1px solid var(--line); border-radius: 8px; }
+.addmonth input:focus { outline: 2px solid rgba(13,148,136,.28); border-color: var(--teal-450); }
+.addmonth .btn { margin-top: 0; }
+.tools .btn { margin-top: 0; }
+
+.setgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px 22px; }
+.setgrid label { display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600; color: var(--ink-2); }
+.setgrid input, .setgrid select { font: inherit; font-size: 14px; font-weight: 400; color: var(--ink);
+                                  padding: 8px 11px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+.setgrid input:focus, .setgrid select:focus { outline: 2px solid rgba(13,148,136,.28); border-color: var(--teal-450); }
+.setgrid small { font-weight: 400; color: var(--ink-3); font-size: 12.5px; }
+.chk { margin: 16px 0 0; }
+.chk label { font-size: 14px; display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
+.sub-h { margin: 22px 0 10px; font-size: 14px; font-weight: 700; }
+table.narrow { max-width: 780px; }
+.detect-box { border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.detect-box .btn { margin-top: 0; }
+.detect-box #detect { flex-basis: 100%; }
+.detect-list { display: flex; flex-wrap: wrap; gap: 10px; margin: 8px 0 0; }
+.detect-list .btn { margin-top: 0; font-variant-numeric: tabular-nums; }
+.detect-list .btn .muted { font-weight: 400; margin-left: 6px; }
+code { font-family: ui-monospace, Consolas, monospace; background: #f1f5f4; padding: 1px 6px; border-radius: 5px; }
+
+/* ---------- tooltip ---------- */
+#tip {
+  position: fixed; z-index: 90; pointer-events: none; opacity: 0; transition: opacity .12s ease;
+  background: var(--teal-900); color: #fff; padding: 8px 12px; border-radius: 8px;
+  font-size: 13px; white-space: nowrap; box-shadow: 0 10px 24px -10px rgba(0,0,0,.6);
+}
+#tip.show { opacity: 1; }
+
+#toast {
+  position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%) translateY(20px);
+  background: var(--teal-900); color: #fff; padding: 12px 22px; border-radius: 10px;
+  font-size: 14px; opacity: 0; pointer-events: none; transition: .22s ease; z-index: 99;
+}
+#toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+#toast.err { background: #b02423; }
+
+/* ---------- responsive ---------- */
+@media (max-width: 1100px) {
+  .headline { grid-template-columns: 1fr; }
+  .hl { border-left: none; border-top: 1px solid var(--line-soft); }
+  .hl:first-child { border-top: none; }
+  .cash-wrap { grid-template-columns: 1fr; }
+  .topbar-in { flex-direction: column; align-items: flex-start; }
+  .card-head { flex-direction: column; }
+}
+@media (max-width: 640px) {
+  .mrow { grid-template-columns: 104px 1fr 46px; gap: 10px; }
+  .mamt { display: none; }
+}
+
+/* ---------- print ---------- */
+@media print {
+  body { background: #fff; font-size: 10.5px; }
+  .topbar, .tabs, .topbar-act, #toast, #tip, .stamp, #btnEdit { display: none !important; }
+  .wrap { max-width: none; padding: 0; }
+  .card { box-shadow: none; break-inside: avoid; }
+  .table-scroll { overflow: visible; max-height: none; }
+  .grid thead th, .grid tfoot th, .grid tfoot td, .grid .sticky { position: static; }
+  .hero .hl-val { font-size: 32px; }
+  .hl-val { font-size: 22px; }
+  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  @page { size: A4 landscape; margin: 10mm; }
+}
+
+/* หัวข้อพับเก็บได้ (รายการสิทธิที่ยังไม่ได้ตั้ง sent_*) */
+.sum-toggle { cursor: pointer; font-weight: 600; font-size: 14px; color: var(--teal-ink); }
+.sum-toggle:hover { text-decoration: underline; }
+details > summary { list-style: revert; }
+
+/* ---------- เลือกช่วงวันที่เอง (โหมดดูสด) ---------- */
+.range { display: flex; align-items: center; gap: 8px; margin-left: auto;
+         padding-bottom: 6px; font-size: 13.5px; color: var(--ink-2); }
+.range label { font-weight: 600; }
+.range input[type=date] { font: inherit; font-size: 13.5px; padding: 6px 9px;
+                          border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+.range input:focus { outline: 2px solid rgba(13,148,136,.28); border-color: var(--teal-450); }
+.btn.mini { padding: 6px 13px; font-size: 13.5px; background: var(--teal-450); color: #fff; margin-top: 0; }
+.btn.mini:hover { background: var(--teal-700); }
+.btn.mini.plain { background: #fff; color: var(--ink-2); border-color: var(--line); }
+.live-note { background: var(--amber-soft); color: var(--amber-ink); border: 1px solid #f0dfae;
+             border-radius: 10px; padding: 12px 16px; margin: 18px 0 0; }
+@media print { .range { display: none !important; } }
+
+/* ---------- แผงเล็กแยกตามสถานะ (small multiples) ---------- */
+.s-pass { --tone: #008300; --tone-soft: #e6f3e6; --tone-ink: #006300; }
+.s-wait { --tone: var(--amber-450); --tone-soft: var(--amber-soft); --tone-ink: var(--amber-ink); }
+
+.panels { display: grid; grid-template-columns: repeat(4, 1fr); gap: 26px; padding: 18px 26px 4px; }
+.panel h3 { margin: 0 0 2px; font-size: 14px; font-weight: 700; color: var(--tone-ink); }
+.panel .pcap { margin: 0 0 12px; font-size: 12px; color: var(--ink-3); }
+.prow { display: grid; grid-template-columns: minmax(64px, 108px) 1fr 34px;
+        align-items: center; gap: 9px; padding: 4px 0; }
+.pname { font-size: 12.5px; color: var(--ink-2); text-align: right;
+         white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ptrack { height: 16px; background: #f0f3f2; border-radius: 4px; overflow: hidden;
+          transition: filter .14s ease; }
+.ptrack:hover, .ptrack:focus-visible { filter: brightness(.96); outline: none; }
+.ptrack:focus-visible { box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--tone); }
+.pfill { display: block; height: 100%; border-radius: 4px; background: var(--tone); }
+.pval { font-size: 12.5px; font-weight: 700; text-align: right;
+        font-variant-numeric: tabular-nums; color: var(--ink); }
+.pval.zero { color: var(--ink-3); font-weight: 400; }
+
+@media (max-width: 1400px) { .panels { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 720px)  { .panels { grid-template-columns: 1fr; } }
+@media print { .panels { grid-template-columns: repeat(4, 1fr); gap: 14px; } }
+
+/* ---------- กราฟแท่งกลุ่ม (grouped column) ----------
+   ทุกแท่งฐานเดียวกัน = % ของเคสทั้งหมด -> เทียบข้ามกองทุนได้
+   ลำดับสีเอาน้ำเงินคั่นเขียว/แดง ผ่าน validate_palette.js ทุกข้อ
+   แกน x แยกออกมาเป็นแถวของตัวเอง ชื่อกองทุนจะได้ไม่โดนตัด */
+.k-g { --tone: #008300; }
+.k-b { --tone: #2a78d6; }
+.k-r { --tone: #e34948; }
+.k-y { --tone: #eda100; }
+
+.gchart { display: flex; gap: 12px; padding: 22px 26px 10px; }
+.gy { display: flex; flex-direction: column; justify-content: space-between;
+      height: 250px; font-size: 11.5px; color: var(--ink-3);
+      font-variant-numeric: tabular-nums; text-align: right; min-width: 24px; }
+.gcol { flex: 1; min-width: 0; }
+.gplot { position: relative; height: 250px; }
+.gline { position: absolute; left: 0; right: 0; height: 1px; background: var(--line-soft); }
+.gplot::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0;
+                height: 1px; background: var(--line); }
+
+.ggroups, .gxaxis { display: flex; gap: 10px; }
+.ggroups { position: absolute; inset: 0; align-items: flex-end; }
+.ggroup { flex: 1 1 0; min-width: 0; height: 100%;
+          display: flex; align-items: flex-end; justify-content: center; gap: 6px; }
+
+.gbar { position: relative; flex: 0 1 28px; max-width: 28px; height: 100%;
+        display: flex; flex-direction: column; justify-content: flex-end; align-items: center; }
+.gbar i { display: block; width: 100%; background: var(--tone);
+          border-radius: 4px 4px 0 0; transition: filter .14s ease; }
+.gbar:hover i, .gbar:focus-visible i { filter: brightness(1.12); }
+.gbar:focus-visible { outline: none; }
+.gbar:focus-visible i { box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--tone); }
+.gbar b { font-size: 11px; font-weight: 700; color: var(--ink-2);
+          font-variant-numeric: tabular-nums; margin-bottom: 3px; line-height: 1; }
+
+.gxaxis { padding-top: 10px; }
+.gname { flex: 1 1 0; min-width: 0; text-align: center; font-size: 12.5px; color: var(--ink);
+         white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.45; }
+.gname span { display: block; font-size: 11.5px; color: var(--ink-3); font-weight: 600;
+              font-variant-numeric: tabular-nums; }
+
+@media (max-width: 1100px) { .gbar { flex-basis: 18px; } .ggroup { gap: 4px; } }
+@media print { .gchart { break-inside: avoid; } }
+
+/* กองทุนเหลือน้อย -> อย่าให้กลุ่มยืดจนแท่งลอยกลางที่ว่าง จับชิดซ้ายและจำกัดความกว้าง */
+.ggroups, .gxaxis { justify-content: flex-start; }
+.ggroup, .gname { flex: 1 1 0; max-width: 240px; }
+
+/* เพิ่ม 2 แท่ง: เคสทั้งหมด (เทา = แท่งอ้างอิง 100 ทุกกอง ตั้งใจให้ถอยเป็นฉากหลัง) + ส่งเบิก (ม่วง)
+   ลำดับ เทา-ม่วง-เขียว-น้ำเงิน-แดง-เหลือง ผ่านการแยกสีทุกคู่ (worst ΔE 15.3 deutan) */
+.k-a { --tone: #86918e; }
+.k-v { --tone: #4a3aa7; }
+.gbar { flex-basis: 22px; max-width: 22px; }
+.ggroup { gap: 4px; }
+.ggroup, .gname { max-width: 300px; }
+@media (max-width: 1100px) { .gbar { flex-basis: 14px; max-width: 14px; } .ggroup { gap: 3px; } }
+
+/* ---------- ขยายตัวอักษรทั้งหน้า (หัวหน้าอายุ 50 อ่านง่ายขึ้น) ---------- */
+body { font-size: 16.5px; }
+.muted { font-size: 14.5px; }
+
+.topbar h1 { font-size: 23px; }
+.topbar .sub { font-size: 14.5px; }
+.btn { font-size: 15px; padding: 10px 18px; }
+.tab { font-size: 16px; padding: 11px 24px; }
+
+.card-head h2 { font-size: 17.5px; }
+.head-sub { font-size: 14px; }
+
+.hl-label { font-size: 16px; }
+.hl-val { font-size: 38px; }
+.hero .hl-val { font-size: 58px; }
+.hl-val em { font-size: 17px; }
+.hero .hl-val em { font-size: 21px; }
+.hl-sub { font-size: 15px; }
+.tag { font-size: 15.5px; }
+
+.lg { font-size: 14.5px; }
+.gy { font-size: 13px; }
+.gbar b { font-size: 13px; }
+.gname { font-size: 14.5px; }
+.gname span { font-size: 13px; }
+.chart-note { font-size: 13.5px; }
+
+/* ตารางหลัก - ตัวเลขคือสิ่งที่ต้องอ่าน ขยายมากหน่อย */
+.grid { font-size: 15.5px; }
+.grid th, .grid td { padding: 11px 14px; }
+.grid .c-name { font-size: 15.5px; min-width: 210px; }
+.grid thead tr.gr th { font-size: 14.5px; padding: 11px 14px; }
+.grand-row td, .grand-row th { font-size: 16px; }
+.sec-head .pill { font-size: 13px; }
+
+.cash-list li { font-size: 16px; }
+.cash-list b { font-size: 19px; }
+.cash-list li.total b { font-size: 22px; }
+.rev-val { font-size: 40px; }
+.rev-sub, .rev-note { font-size: 14.5px; }
+
+.legacy-note, .live-note, .flash { font-size: 15.5px; }
+.range { font-size: 14.5px; }
+.range input[type=date] { font-size: 14.5px; }
+.btn.mini { font-size: 14.5px; }
+.stamp { font-size: 13.5px; }
+#tip { font-size: 14px; }
+
+/* ตรึงหัวตาราง: กำหนดความสูงแถวหัวกลุ่มให้แน่นอน แถวชื่อคอลัมน์จะได้เกาะพอดีไม่เหลื่อม */
+.grid thead tr.gr th { height: 46px; padding: 0 14px; }
+.grid thead tr.ch th { top: 46px; }
+.grid thead .sticky { z-index: 60; }
+.grid thead tr.gr th.sticky { z-index: 61; }
+
+/* ---------- หัวตาราง: แนวนอน อ่านง่าย ตัดได้ไม่เกิน 2 บรรทัด ----------
+   เลิกเอียง 45 องศาแล้ว (อ่านยาก) แก้ที่ต้นเหตุคือย่อชื่อคอลัมน์แทน
+   เพราะหัวกลุ่มด้านบนบอกบริบทอยู่แล้ว */
+.grid thead tr.gr th { height: 46px; padding: 0 14px; top: 0; z-index: 30; }
+.grid thead tr.ch th {
+  position: sticky;
+  top: 46px;
+  height: 58px;
+  padding: 8px 14px;
+  vertical-align: middle;
+  text-align: right;
+  white-space: normal;
+  line-height: 1.35;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink-2);
+  background: #fff;
+  min-width: 104px;
+  max-width: 150px;
+  border-bottom: 2px solid var(--line);
+}
+.grid thead tr.ch th.sticky { text-align: left; z-index: 60; }
+.grid thead tr.gr th.sticky { z-index: 61; }
+
+/* ลำดับชั้นการทับกันตอนเลื่อน (ต้องไล่ให้ครบ ไม่งั้นแถวในตารางลอยขึ้นมาทับหัว)
+   แถวในตาราง 0 · คอลัมน์แรกที่ตรึงซ้าย 4 · แถวรวมท้ายตาราง 5-7
+   หัวตารางแถวชื่อคอลัมน์ 20 · หัวกลุ่ม 30 · มุมซ้ายบนที่ตรึงทั้ง 2 ทาง 60-61
+   เดิมแถวชื่อคอลัมน์ได้แค่ 3 เลยโดนแถว OPD/IPD (z-index 4) ทับจนกลายเป็นแถบว่าง */
+.grid thead tr.ch th { z-index: 20; }
+.grid thead tr.gr th { z-index: 30; }
+.grid thead tr.ch th.sticky { z-index: 60; }
+.grid thead tr.gr th.sticky { z-index: 61; }
+.stamp.stale { color: var(--amber-ink); background: var(--amber-soft);
+               border: 1px solid #f0dfae; border-radius: 10px; padding: 10px 14px; }
+/* สถานะ "ยังไม่เข้าระบบส่งออก" - เทา สื่อว่ายังไม่เริ่มกระบวนการ */
+.k-k { --tone: #86918e; }
+
+/* หน้า import.php - ช่องวางเนื้อไฟล์ */
+.paste { width: 100%; font: 13px/1.5 ui-monospace, Consolas, monospace; color: var(--ink);
+         padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: #fff;
+         resize: vertical; box-sizing: border-box; }
+.paste:focus { outline: 2px solid rgba(13,148,136,.28); border-color: var(--teal-450); }
+label.sub-h { display: block; }
+.plain form { margin: 0; }
+
+/* ---------- หน้า login ---------- */
+.loginbody { background: linear-gradient(150deg, var(--teal-900, #0a3c39), var(--teal-600, #0d9488)); }
+.loginwrap { min-height: 100vh; display: grid; place-items: center; padding: 24px; }
+.logincard { width: 380px; max-width: 100%; background: #fff; border-radius: 16px; overflow: hidden;
+             box-shadow: 0 18px 48px rgba(0,0,0,.28); }
+.logintop { background: var(--teal-900, #0a3c39); color: #fff; padding: 26px 22px 22px; text-align: center; }
+.logintop .brand-mark { margin: 0 auto 12px; }
+.logintop h1 { margin: 0; font-size: 19px; font-weight: 700; }
+.logintop p  { margin: 4px 0 0; font-size: 13px; opacity: .82; }
+.loginbody-in { padding: 22px; }
+.loginfield { display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600;
+              color: var(--ink-2); margin-bottom: 16px; }
+.loginfield input { font: inherit; font-size: 15px; font-weight: 400; color: var(--ink);
+                    padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; }
+.loginfield input:focus { outline: 2px solid rgba(13,148,136,.28); border-color: var(--teal-450); }
+.loginfield small { font-weight: 400; color: var(--ink-3); font-size: 12.5px; }
+.loginbtn { width: 100%; margin-top: 4px; justify-content: center; }
+.loginnote { margin: 16px 0 0; font-size: 12px; color: var(--ink-3); text-align: center; }
+.err-box { margin-bottom: 14px; }
+
+/* ชื่อคนที่ล็อกอินบนหัวจอ */
+.who { display: inline-flex; align-items: center; gap: 8px; color: rgba(255,255,255,.9);
+       font-size: 13.5px; margin-right: 4px; }
+.who b { font-weight: 600; }
+@media print { .who { display: none; } }
+
+/* ลิงก์เจาะดูรายละเอียดในรายการยอดชำระ */
+.cash-list .drill { font-size: 12.5px; font-weight: 400; color: var(--teal-700, #0f766e);
+                    margin-left: 8px; text-decoration: none; border-bottom: 1px dashed currentColor; }
+.cash-list .drill:hover { color: var(--teal-900, #0a3c39); }
+table.plain tr.hl > td { background: #f0fbf9; }
+table.plain tfoot tr.total td { font-weight: 700; border-top: 1px solid var(--line); }
+@media print { .cash-list .drill { display: none; } }
+
+/* เลขเวอร์ชันท้ายหน้า - ไว้เช็คว่าเครื่องนั้นอัปเดตโค้ดแล้วหรือยัง */
+.stamp .ver { font-variant-numeric: tabular-nums; color: var(--ink-3); border-bottom: 1px dotted currentColor; }
+/* ป้ายเวอร์ชันบนหัวจอ - เห็นทันทีไม่ต้องเลื่อนหน้า */
+.sub .verbadge { display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 999px;
+                 background: rgba(255,255,255,.18); color: #fff; font-size: 12px; font-weight: 600;
+                 letter-spacing: .3px; vertical-align: 1px; }
+@media print { .sub .verbadge { display: none; } }
+/* ป้าย % ของใบ "ส่งแล้วรอตรวจสอบ" - สีน้ำเงินเดียวกับแท่งในกราฟ (.k-b) */
+.s-check { --tone: #2a78d6; --tone-soft: #e8f1fc; --tone-ink: #1d5ca8; }

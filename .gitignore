@@ -1,0 +1,14 @@
+# ข้อมูลจริงของโรงพยาบาล - ห้ามขึ้น GitHub
+data/*.sqlite
+data/*.sqlite-wal
+data/*.sqlite-shm
+data/*.db
+
+# ค่าเชื่อมต่อที่เข้ารหัส (ปกติอยู่นอกโฟลเดอร์นี้ กันไว้เผื่อ)
+secure/
+*.key
+*.enc
+
+# ชุดติดตั้ง / ไฟล์ชั่วคราว
+*.zip
+.last_inuse_sweep
