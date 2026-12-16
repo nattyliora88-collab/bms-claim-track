@@ -1402,9 +1402,13 @@ function hx_uct_row(array $r, bool $keepSent = true): array
  * และ 244 an ที่สิทธิในตารางไม่ตรงกับคอลัมน์ ipt.pttype - คู่ที่เจอบ่อยคือ
  * 90 <-> 10 และ UC <-> 10 ซึ่งเป็นกับดักเดียวกับฝั่ง OPD เป๊ะ (ชำระเงินเองชนะสิทธิกองทุน)
  *
- * ***ลำดับต้องตายตัว*** สิทธิที่เป็นกองทุนมาก่อน แล้วค่อยเรียงตาม pttypeno (ลำดับสิทธิ)
+ * ***ลำดับต้องตายตัว*** สิทธิที่เป็นกองทุนมาก่อน แล้วค่อยเรียงตาม pttype_number (ลำดับสิทธิ)
  * ปิดท้ายด้วย pttype เพื่อให้ผลคงที่ทุกครั้ง - ipt_pttype ไม่มีคอลัมน์ request_funds
- * จึงใช้ pttypeno แทนที่ตำแหน่งนั้น
+ * จึงใช้ pttype_number แทนที่ตำแหน่งนั้น
+ *
+ * ***ห้ามใช้ pttypeno*** (16 ธ.ค. 2569) คอลัมน์นั้นคือ "เลขที่บัตร" ไม่ใช่ลำดับสิทธิ
+ * ของเดิมเรียงด้วย LPAD(pttypeno, 6) ซึ่งตัดเลขบัตรเหลือ 6 ตัว ลำดับจึงไม่มีความหมาย
+ * และ BMS Session API (Marketplace) บล็อกการเรียงด้วยเลขบัตรเพราะเป็นข้อมูลส่วนบุคคล
  *
  * ถ้าฐานไหนไม่มีตาราง ipt_pttype ให้ตกกลับไปใช้ ipt.pttype เหมือนเดิม
  */
@@ -1424,7 +1428,7 @@ function hx_ipt_pttype_sql(string $dateCol): string
              WHERE i.$dateCol BETWEEN ? AND ?
              ORDER BY i.an,
                (CASE WHEN TRIM(COALESCE(tp.pttype,'')) IN ($ptIn) THEN 0 ELSE 1 END),
-               LPAD(COALESCE(NULLIF(TRIM(tp.pttypeno::text), ''), '9999'), 6, '0'),
+               COALESCE(tp.pttype_number, 9999),
                TRIM(COALESCE(tp.pttype,''))";
 }
 /**

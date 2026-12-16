@@ -11,6 +11,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { CT_ROOT } from './paths.js';
+import { bms_session } from './bms.js';
 
 export interface HxConfig {
   driver: string;
@@ -133,6 +134,13 @@ let defined: HxConfig | null = null;
  * (เช่นหลังบันทึกค่าใหม่จากหน้าตั้งค่า)
  */
 export function hx_config(override?: Partial<HxConfig>): HxConfig {
+  /* เปิดจาก HOSxP Marketplace = ต่อผ่าน BMS API - ไม่มี host / รหัสผ่านของฐาน
+     host = เครื่อง tunnel ของ BMS (ใช้เช็คว่าติดต่อได้ไหม) · ข้อความไทยมาเป็น UTF-8 แล้ว (tis620 = false) */
+  const bs = bms_session();
+  if (bs && !override) {
+    return { driver: bs.driver, host: new URL(bs.url).hostname, port: Number(new URL(bs.url).port) || 443,
+             name: bs.dbName, user: bs.user.doctor_code, pass: '', tis620: false, timeout_ms: 180000 };
+  }
   if (override) defined = normalize({ ...DEFAULTS, ...override });
   if (!defined) defined = normalize({ ...DEFAULTS, ...ct_secure_load() });
   return defined;

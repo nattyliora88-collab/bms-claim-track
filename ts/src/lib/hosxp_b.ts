@@ -951,7 +951,10 @@ export async function hx_uc2_ids(d1: string, d2: string): Promise<IdSet> {
   return memoAsync(memoUc2, `${d1}|${d2}`, () => hx_uc2_ids_raw(d1, d2));
 }
 export async function hx_uc2_ids_raw(d1: string, d2: string): Promise<IdSet> {
-  const hosp = str(await (await hx()).value("SELECT hospitalcode FROM opdconfig LIMIT 1"));
+  const db0 = await hx();
+  /* BMS API บล็อก opdconfig - ใช้รหัส รพ. จาก session ของ HOSxP แทน */
+  const hosp = db0.hospcode !== undefined ? db0.hospcode
+    : str(await db0.value("SELECT hospitalcode FROM opdconfig LIMIT 1"));
   if (hosp === '') return new Set();
   const ids = await (await hx()).column(`
         SELECT DISTINCT o.vn FROM ovst o

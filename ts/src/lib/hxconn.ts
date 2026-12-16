@@ -15,12 +15,15 @@
 import pg from 'pg';
 import mysql from 'mysql2/promise';
 import { hx_config, type HxConfig } from './secureconf.js';
+import { bms_inline, bms_query, bms_query_paged, bms_session, BmsTooBig, type BmsSession } from './bms.js';
 
 export type Row = Record<string, any>;
 export type Params = unknown[] | Record<string, unknown>;
 
 export interface HxConn {
   driver: 'pgsql' | 'mysql';
+  /** ต่อผ่าน BMS Session API = รหัส รพ. จาก session (opdconfig อ่านไม่ได้) · ต่อฐานตรง = undefined */
+  hospcode?: string;
   /** fetchAll(PDO::FETCH_ASSOC) */
   query<T extends Row = Row>(sql: string, params?: Params): Promise<T[]>;
   /** fetch() แถวแรก หรือ null */
@@ -198,6 +201,26 @@ function connError(e: unknown): Error {
   return new Error(msg || 'ต่อฐาน HOSxP ไม่ได้');
 }
 
+/** ต่อผ่าน BMS Session API (/api/sql) - ไม่มี pool / timeout ต่อคอนเนคชัน (SET ใช้ไม่ได้) */
+function makeBms(s: BmsSession): HxConn {
+  const run = async (sql: string, params?: Params) => {
+    const text = bms_inline(sql, params, s.driver);
+    try {
+      return await bms_query(s, text);
+    } catch (e) {
+      if (e instanceof BmsTooBig) return bms_query_paged(s, text);   // ได้แถวเยอะเกิน -> ทีละหน้า
+      throw e;
+    }
+  };
+  const self: HxConn = {
+    ...wrap(s.driver, run),
+    hospcode: s.hospcode,
+    withTimeout: (_ms, fn) => fn(self),
+    async close() { /* ไม่มีคอนเนคชันค้าง */ },
+  };
+  return self;
+}
+
 let conn: Promise<HxConn> | null = null;
 let connKey = '';
 
@@ -207,6 +230,12 @@ let connKey = '';
  * ถ้าค่าเชื่อมต่อเปลี่ยน (แก้จากหน้าตั้งค่า หรือมีคนวางไฟล์ใหม่) ปิด pool เก่าแล้วต่อใหม่
  */
 export function hx(): Promise<HxConn> {
+  const bs = bms_session();
+  if (bs) {
+    const key = 'bms|' + bs.url + '|' + bs.token;
+    if (key !== connKey || !conn) { connKey = key; conn = Promise.resolve(makeBms(bs)); }
+    return conn;
+  }
   const key = JSON.stringify(hx_config());
   if (conn && key !== connKey) {
     const old = conn; conn = null;
