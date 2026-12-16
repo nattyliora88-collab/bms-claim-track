@@ -206,8 +206,9 @@ async function bms_query_once(s: BmsSession, sql: string, timeoutMs: number): Pr
         throw new BmsError('ติดต่อ BMS API ไม่ได้: ' + (e instanceof Error ? e.message : String(e)), 0);
       }
       const code = Number(j?.MessageCode ?? 0) || 0;
-      /* 404 หน้า HTML สองครั้งติด = คำตอบใหญ่เกิน (ทดสอบหาดใหญ่: 50,000 แถวผ่าน 100,000 แถวได้ 404) */
-      if (http === 404 && j === null && attempt >= 1) throw new BmsTooBig('BMS API ตัดคำตอบที่ใหญ่เกิน (HTTP 404)', 404);
+      /* 404 หน้า HTML = คำตอบใหญ่เกิน (ทดสอบหาดใหญ่: 50,000 แถวผ่าน 100,000 แถวได้ 404)
+         ไม่ลองซ้ำ - คำสั่งใหญ่ลองซ้ำก็ได้ 404 อีก เสียเวลารอเปล่า ๆ ให้คนเรียกแบ่งช่วงดึงแทน */
+      if (http === 404 && j === null) throw new BmsTooBig('BMS API ตัดคำตอบที่ใหญ่เกิน (HTTP 404)', 404);
       /* tunnel ตอบ 429 / 502-504 / 404 ไม่มี JSON เป็นพัก ๆ -> ลองใหม่ */
       if (attempt < 2 && (http === 429 || [502, 503, 504].includes(http) || (http === 404 && j === null))) {
         await new Promise((r) => setTimeout(r, (http === 429 ? 1500 : 700) * (attempt + 1)));
@@ -236,29 +237,49 @@ async function bms_query_once(s: BmsSession, sql: string, timeoutMs: number): Pr
 }
 
 /**
- * คำสั่งที่ได้แถวเยอะเกินที่ tunnel ส่งได้ในคำตอบเดียว -> ห่อเป็น subquery แล้วดึงทีละหน้า
- *   SELECT * FROM (<sql>) _ct_p ORDER BY 1, 2, ..., k LIMIT n OFFSET m
- * เรียงทุกคอลัมน์ให้ลำดับตายตัว (OFFSET ไม่ข้าม / ไม่ซ้ำแถว) - ***ลำดับแถวจึงไม่ใช่ ORDER BY เดิมของคำสั่ง***
- * ใช้กับคำสั่งที่เอาผลไปทำเป็นชุด / ผลรวม (ชุด vn / an ฯลฯ) ซึ่งเป็นกรณีเดียวที่ได้แถวเป็นแสน
- * หน้าที่ยังใหญ่เกิน = ลดขนาดหน้าลงครึ่งหนึ่งแล้วดึงต่อจากจุดเดิม
+ * คำสั่งที่ได้แถวเยอะเกินที่ tunnel ส่งได้ในคำตอบเดียว -> แบ่งตามช่วงค่าของคอลัมน์แรกแล้วดึงทีละช่วง
+ *
+ *   1) หาจุดตัด: ค่าคอลัมน์แรกทุก ๆ step แถว (row_number() OVER (ORDER BY คอลัมน์แรก))
+ *   2) ดึงทีละช่วง: SELECT * FROM (<sql>) _ct_p WHERE c1 > lo AND c1 <= hi  (+ ช่วง c1 IS NULL)
+ *
+ * ***ลำดับแถวเท่าเดิม*** เมื่อคำสั่งเดิมไม่มี ORDER BY หรือ ORDER BY ขึ้นต้นด้วยคอลัมน์แรก
+ * (ภายในช่วงฐานคง ORDER BY ของ subquery ไว้ · ช่วงเรียงจากน้อยไปมาก)
+ * เช่น hx_collect เรียง vn แล้วตามลำดับสิทธิ hx_roll หยิบแถวแรกของแต่ละ vn - ห้ามสลับลำดับ
+ * แบบเดิมที่ ORDER BY ทุกคอลัมน์ + OFFSET ทำลำดับสิทธินี้พัง จึงเลิกใช้
+ * ช่วงที่ยังใหญ่เกิน = หาจุดตัดใหม่ในช่วงนั้นด้วย step ครึ่งหนึ่ง
  */
-export async function bms_query_paged(s: BmsSession, sql: string, page = 40_000): Promise<{ rows: Row[]; fields: { name: string }[] }> {
+export async function bms_query_paged(s: BmsSession, sql: string, step = 25_000): Promise<{ rows: Row[]; fields: { name: string }[] }> {
   const inner = sql.trim().replace(/;+\s*$/, '');
   const head = await bms_query(s, `SELECT * FROM (${inner}) _ct_p LIMIT 0`);
-  const k = head.fields.length;
-  if (k === 0) throw new BmsError('ดึงทีละหน้าไม่ได้: ไม่รู้จำนวนคอลัมน์', 0);
-  const order = Array.from({ length: k }, (_, i) => String(i + 1)).join(', ');
+  if (head.fields.length === 0) throw new BmsError('แบ่งช่วงดึงไม่ได้: ไม่รู้ชื่อคอลัมน์', 0);
+  const name = head.fields[0].name;
+  const c1 = s.driver === 'mysql' ? '`' + name.replace(/`/g, '``') + '`' : '"' + name.replace(/"/g, '""') + '"';
+  const q = (v: unknown) => bms_quote(s.driver, v);
   const rows: Row[] = [];
-  for (;;) {
-    let part: Row[];
-    try {
-      part = (await bms_query(s, `SELECT * FROM (${inner}) _ct_p ORDER BY ${order} LIMIT ${page} OFFSET ${rows.length}`)).rows;
-    } catch (e) {
-      if (e instanceof BmsTooBig && page > 2_000) { page = Math.floor(page / 2); continue; }
-      throw e;
+
+  /** ดึงช่วง (lo, hi] - lo / hi = undefined คือไม่มีขอบ */
+  const range = async (lo: unknown, hi: unknown, st: number): Promise<void> => {
+    const cond = [lo !== undefined ? `${c1} > ${q(lo)}` : '', hi !== undefined ? `${c1} <= ${q(hi)}` : '']
+      .filter(Boolean).join(' AND ') || `${c1} IS NOT NULL`;
+    const cuts = (await bms_query(s, `SELECT c FROM (SELECT ${c1} AS c, ROW_NUMBER() OVER (ORDER BY ${c1}) AS rn
+                                        FROM (${inner}) _ct_p WHERE ${cond}) _ct_c
+                                      WHERE MOD(rn, ${st}) = 0 ORDER BY rn`)).rows.map((r) => r['c']);
+    const bounds = [lo, ...cuts.filter((c, i) => i === 0 || c !== cuts[i - 1]), hi];
+    for (let i = 0; i + 1 < bounds.length; i++) {
+      const a = bounds[i], b = bounds[i + 1];
+      if (a !== undefined && b !== undefined && a === b) continue;
+      const w = [a !== undefined ? `${c1} > ${q(a)}` : '', b !== undefined ? `${c1} <= ${q(b)}` : '']
+        .filter(Boolean).join(' AND ') || `${c1} IS NOT NULL`;
+      try {
+        for (const r of (await bms_query(s, `SELECT * FROM (${inner}) _ct_p WHERE ${w}`)).rows) rows.push(r);
+      } catch (e) {
+        if (e instanceof BmsTooBig && st > 1_000) { await range(a, b, Math.floor(st / 2)); continue; }
+        throw e;
+      }
     }
-    for (const r of part) rows.push(r);
-    if (part.length < page) break;
-  }
+  };
+  /* แถวที่คอลัมน์แรกเป็น NULL อยู่ท้ายสุด (PostgreSQL เรียง NULL ไว้ท้ายเมื่อเรียงจากน้อยไปมาก) */
+  await range(undefined, undefined, step);
+  for (const r of (await bms_query(s, `SELECT * FROM (${inner}) _ct_p WHERE ${c1} IS NULL`)).rows) rows.push(r);
   return { rows, fields: head.fields };
 }

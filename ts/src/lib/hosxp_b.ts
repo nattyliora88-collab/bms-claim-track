@@ -756,7 +756,7 @@ export async function hx_sss_offchannel_ids_raw(d1: string, d2: string, fileSent
                           AND TRIM(COALESCE(t.pttype,'')) IN ('30','84','38'))
                 ${ca})`, [d1, d2]);
 
-  const ks   = await hx_sent_keysets(fileSent);
+  const ks   = await hx_sent_keysets(d1, d2, fileSent);
   const sent = new Set<string>([...keysOf(getOf(ks, 'sss_ipd')), ...keysOf(getOf(ks, 'uc_ipd')),
                                 ...keysOf(getOf(ks, 'ocs_ipd')), ...keysOf(getOf(ks, 'lgo_ipd'))]);
   const out: IdSet = new Set();
@@ -811,7 +811,7 @@ export async function hx_thirdparty_ids_raw(d1: string, d2: string, section: str
   }
   const ids = await pdo.column(sql, [d1, d2]);
 
-  const ks   = await hx_sent_keysets(fileSent);
+  const ks   = await hx_sent_keysets(d1, d2, fileSent);
   const sent = new Set<string>();
   for (const fk of ['uc', 'ocs', 'sss', 'lgo']) for (const k of keysOf(getOf(ks, fk + sfx))) sent.add(k);
 

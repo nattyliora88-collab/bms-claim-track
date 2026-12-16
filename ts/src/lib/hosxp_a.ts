@@ -331,11 +331,29 @@ export function hx_memo<T>(memo: Map<string, T>, key: string, make: () => T, max
   return v;
 }
 
-export function hx_claim_vns(): Promise<Set<string>> {
-  return hx_memo(claimVnsMemo, '1', async () => {
+/**
+ * ***คีย์ทั้งหมดที่ช่วง d1-d2 อาจถามถึง*** (16 ธ.ค. 2569 - ย้ายไป BMS Session API / Marketplace)
+ *
+ * ชุดคีย์ "ทั้งตาราง" (จองเคลม 3.3 แสน vn · batch 3.2 แสน · ส่งออกแต่ละกอง ฯลฯ) เดิมลากมาทั้งหมด
+ * แล้วจำไว้ใช้ทุกเดือน - บน LAN เร็ว แต่ผ่าน tunnel ของ BMS ต้องส่งหลายแสนแถวทุกรอบ (1 วัน ~220 วิ)
+ * ทุกที่ที่ใช้ชุดพวกนี้ถามแค่คีย์ของช่วงที่กำลังนับ (vn ของ ovst / an และ vn ของ ipt ในช่วง)
+ * จึงกรองฝั่งฐานด้วยชุดนี้ ผลการเป็นสมาชิกของคีย์ในช่วงเท่าเดิมทุกตัว
+ * ผู้ป่วยในใช้ทั้ง regdate และ dchdate (ค่าตั้ง ipd_date เลือกได้สองแบบ) จึงครอบทั้งคู่
+ */
+function hx_scope_sql(db: HxConn, d1: string, d2: string): string {
+  const a = pdoQuote(db, d1), b = pdoQuote(db, d2);
+  return `SELECT vn FROM ovst WHERE vstdate BETWEEN ${a} AND ${b}
+          UNION SELECT an FROM ipt WHERE regdate BETWEEN ${a} AND ${b} OR dchdate BETWEEN ${a} AND ${b}
+          UNION SELECT vn FROM ipt WHERE regdate BETWEEN ${a} AND ${b} OR dchdate BETWEEN ${a} AND ${b}`;
+}
+
+export function hx_claim_vns(d1: string, d2: string): Promise<Set<string>> {
+  return hx_memo(claimVnsMemo, `${d1}|${d2}`, async () => {
+    const db = await hx();
     const sql = `SELECT DISTINCT vn FROM fdh_claim_status
-                WHERE fdh_reservation_status = 'Y' AND COALESCE(fdh_cancel_status, 'N') <> 'Y'`;
-    return flipSet(await (await hx()).column(sql));
+                WHERE fdh_reservation_status = 'Y' AND COALESCE(fdh_cancel_status, 'N') <> 'Y'
+                  AND vn IN (${hx_scope_sql(db, d1, d2)})`;
+    return flipSet(await db.column(sql));
   }, 1);
 }
 
@@ -393,7 +411,7 @@ export interface HxRollRow {
  */
 export async function hx_collect(d1: string, d2: string, fileSent: Record<string, any> = {}):
     Promise<{ OPD: Map<string, HxRollRow>; IPD: Map<string, HxRollRow> }> {
-  const claimVn = await hx_claim_vns();
+  const claimVn = await hx_claim_vns(d1, d2);
   const debtVn  = await hx_debt_vns(d1, d2);
   const amt     = hx_amount_expr('o');
   const dateCol = ct_setting('ipd_date') === 'regdate' ? 'regdate' : 'dchdate';
@@ -1084,28 +1102,30 @@ export async function hx_keyset(sql: string, args: unknown[] = []): Promise<Set<
  * ส่วน ovst_sks_sent_ma / ovst_sss_billtran_list_ma เก็บ vn แบบมีหางต่อท้าย (12345_1)
  * ต้องตัดด้วย split_part ก่อนเทียบ
  */
-export function hx_sent_keysets(fileSent: Record<string, any> = {}): Promise<Record<string, Set<string>>> {
+export function hx_sent_keysets(d1: string, d2: string, fileSent: Record<string, any> = {}): Promise<Record<string, Set<string>>> {
   /* ลากทั้งตารางเข้ามา (uc_claim_op_ma 84,131 แถว) และไม่ได้กรองเดือน
      ดึงหลายเดือนติดกันจึงใช้ชุดเดิมได้เลย ไม่ต้องยิงใหม่ทุกเดือน */
   /* PORT: md5(serialize($fileSent)) -> md5(JSON.stringify) ใช้เป็นคีย์ภายในเท่านั้น */
   const ck = crypto.createHash('md5').update(JSON.stringify(fileSent)).digest('hex');
-  return hx_memo(sentKeysetsMemo, ck, () => hx_sent_keysets_raw(fileSent), 2);
+  return hx_memo(sentKeysetsMemo, `${d1}|${d2}|${ck}`, () => hx_sent_keysets_raw(d1, d2, fileSent), 2);
 }
-export async function hx_sent_keysets_raw(fileSent: Record<string, any> = {}): Promise<Record<string, Set<string>>> {
+export async function hx_sent_keysets_raw(d1: string, d2: string, fileSent: Record<string, any> = {}): Promise<Record<string, Set<string>>> {
   const has = (t: string) => hx_table_exists(t);
   const E: Set<string> = new Set();
+  /* กรองเฉพาะคีย์ของช่วงนี้ (ดู hx_scope_sql) */
+  const sc = hx_scope_sql(await hx(), d1, d2);
 
-  const ucOp  = await has('uc_claim_op_ma') ? await hx_keyset("SELECT key_no FROM uc_claim_op_ma WHERE TRIM(COALESCE(inscl,'')) = 'UCS'") : E;
-  const lgoOp = await has('uc_claim_op_ma') ? await hx_keyset("SELECT key_no FROM uc_claim_op_ma WHERE TRIM(COALESCE(inscl,'')) = 'LGO'") : E;
-  const ucIp  = await has('uc_claim_ip_ma') ? await hx_keyset("SELECT key_no FROM uc_claim_ip_ma WHERE TRIM(COALESCE(inscl,'')) = 'UCS'") : E;
-  const lgoIp = await has('uc_claim_ip_ma') ? await hx_keyset("SELECT key_no FROM uc_claim_ip_ma WHERE TRIM(COALESCE(inscl,'')) = 'LGO'") : E;
+  const ucOp  = await has('uc_claim_op_ma') ? await hx_keyset(`SELECT key_no FROM uc_claim_op_ma WHERE TRIM(COALESCE(inscl,'')) = 'UCS' AND TRIM(key_no) IN (${sc})`) : E;
+  const lgoOp = await has('uc_claim_op_ma') ? await hx_keyset(`SELECT key_no FROM uc_claim_op_ma WHERE TRIM(COALESCE(inscl,'')) = 'LGO' AND TRIM(key_no) IN (${sc})`) : E;
+  const ucIp  = await has('uc_claim_ip_ma') ? await hx_keyset(`SELECT key_no FROM uc_claim_ip_ma WHERE TRIM(COALESCE(inscl,'')) = 'UCS' AND TRIM(key_no) IN (${sc})`) : E;
+  const lgoIp = await has('uc_claim_ip_ma') ? await hx_keyset(`SELECT key_no FROM uc_claim_ip_ma WHERE TRIM(COALESCE(inscl,'')) = 'LGO' AND TRIM(key_no) IN (${sc})`) : E;
 
-  const fs    = await has('fdh_fee_schedule')        ? await hx_keyset("SELECT vn FROM fdh_fee_schedule") : E;
-  const moph  = await has('ovst_eclaim')             ? await hx_keyset("SELECT vn FROM ovst_eclaim WHERE moph_finance_upload_status = 200") : E;
-  const ecsV  = await has('ovst_eclaim_sent_ma')     ? await hx_keyset("SELECT vn FROM ovst_eclaim_sent_ma") : E;
-  const ecsA  = await has('ovst_eclaim_sent_ma')     ? await hx_keyset("SELECT an FROM ovst_eclaim_sent_ma") : E;
-  const batch = await has('ovst_fund_batch_item_ma') ? await hx_keyset("SELECT vn FROM ovst_fund_batch_item_ma") : E;
-  const cipn  = await has('cipn_sent_ma')            ? await hx_keyset("SELECT an FROM cipn_sent_ma") : E;
+  const fs    = await has('fdh_fee_schedule')        ? await hx_keyset(`SELECT vn FROM fdh_fee_schedule WHERE TRIM(vn) IN (${sc})`) : E;
+  const moph  = await has('ovst_eclaim')             ? await hx_keyset(`SELECT vn FROM ovst_eclaim WHERE moph_finance_upload_status = 200 AND TRIM(vn) IN (${sc})`) : E;
+  const ecsV  = await has('ovst_eclaim_sent_ma')     ? await hx_keyset(`SELECT vn FROM ovst_eclaim_sent_ma WHERE TRIM(vn) IN (${sc})`) : E;
+  const ecsA  = await has('ovst_eclaim_sent_ma')     ? await hx_keyset(`SELECT an FROM ovst_eclaim_sent_ma WHERE TRIM(an) IN (${sc})`) : E;
+  const batch = await has('ovst_fund_batch_item_ma') ? await hx_keyset(`SELECT vn FROM ovst_fund_batch_item_ma WHERE TRIM(vn) IN (${sc})`) : E;
+  const cipn  = await has('cipn_sent_ma')            ? await hx_keyset(`SELECT an FROM cipn_sent_ma WHERE TRIM(an) IN (${sc})`) : E;
   /**
    * ***cipn_sent_ma เป็นแค่ log การยิง API ไม่ใช่ร่องรอยการส่งทั้งหมด***
    * (3 พ.ย. 2569 ตรวจเจอตอน mazza ถามว่าทำไม IPD ถึงมี "ยังไม่ได้ส่งเบิก")
@@ -1119,13 +1139,14 @@ export async function hx_sent_keysets_raw(fileSent: Record<string, any> = {}): P
    * แอปเตรียมไว้เฉย ๆ ถ้านับเป็นส่งแล้วจะกลายเป็นตัวเลขเกินจริงแทน
    */
   const cipnB = await has('cipn_billtran_ma')
-         ? await hx_keyset("SELECT an FROM cipn_billtran_ma WHERE export_data_datetime IS NOT NULL") : E;
-  const sks   = await has('ovst_sks_sent_ma')        ? await hx_keyset("SELECT split_part(vn::text,'_',1) FROM ovst_sks_sent_ma") : E;
+         ? await hx_keyset(`SELECT an FROM cipn_billtran_ma WHERE export_data_datetime IS NOT NULL AND TRIM(an) IN (${sc})`) : E;
+  const sks   = await has('ovst_sks_sent_ma')        ? await hx_keyset(`SELECT split_part(vn::text,'_',1) FROM ovst_sks_sent_ma WHERE TRIM(split_part(vn::text,'_',1)) IN (${sc})`) : E;
   /* ปกส. ถือว่าส่งแล้วเมื่อ process_ok เป็น S/Y/N (เกณฑ์เดียวกับจอ SSOP Export)
      ตัด CA ออกเพราะเบิกคนละช่องทาง - ใช้ชุดเดียวกับที่อื่นทั้งแอป */
   const sss   = await has('ovst_sss_billtran_list_ma')
          ? await hx_keyset(`SELECT split_part(b.vn::text,'_',1) FROM ovst_sss_billtran_list_ma b
                          WHERE TRIM(COALESCE(b.process_ok,'')) IN ('S','Y','N')
+                           AND TRIM(split_part(b.vn::text,'_',1)) IN (${sc})
                            AND ` + hx_sss_ca_exclude('b')) : E;
 
   /* ไฟล์ที่นำเข้าเองที่หน้า import.php ก็เป็นหลักฐานการส่งเหมือนกัน */
@@ -1161,7 +1182,7 @@ export async function hx_sent_keysets_raw(fileSent: Record<string, any> = {}): P
  */
 export async function hx_box2(d1: string, d2: string, fileSent: Record<string, any> = {}): Promise<Record<string, Record<string, any>>> {
   const pdo  = await hx();
-  const sent = await hx_sent_keysets(fileSent);
+  const sent = await hx_sent_keysets(d1, d2, fileSent);
   const dCol = ct_setting('ipd_date') === 'regdate' ? 'regdate' : 'dchdate';
   const fmap = await hx_pttype_fund_map();
 
@@ -1587,7 +1608,8 @@ export async function hx_rep_gate(d1: string, d2: string): Promise<RepGate> {
           WHERE o.vstdate BETWEEN ? AND ? AND TRIM(COALESCE(v.hospmain,'')) <> ''`, [d1, d2]);
 
   const fs = await hx_table_exists('ovst_fee_schedule')
-      ? await hx_keyset("SELECT DISTINCT vn FROM ovst_fee_schedule") : new Set<string>();
+      ? await hx_keyset(`SELECT DISTINCT vn FROM ovst_fee_schedule
+                          WHERE TRIM(vn) IN (${hx_scope_sql(await hx(), d1, d2)})`) : new Set<string>();
 
   /**
    * ***ชุด "เบิก FS ได้จริง"*** = ลงทะเบียนเงื่อนไขไว้ และชนิดนั้นมี adp_code ในทะเบียนด้วย
@@ -1600,7 +1622,8 @@ export async function hx_rep_gate(d1: string, d2: string): Promise<RepGate> {
       ? await hx_keyset(`SELECT DISTINCT f.vn FROM ovst_fee_schedule f
                        JOIN nhso_fee_schedule_type t
                          ON t.nhso_fee_schedule_type_id = f.nhso_fee_schedule_type_id
-                      WHERE TRIM(COALESCE(t.adp_code,'')) <> ''`) : new Set<string>();
+                      WHERE TRIM(COALESCE(t.adp_code,'')) <> ''
+                        AND TRIM(f.vn) IN (${hx_scope_sql(await hx(), d1, d2)})`) : new Set<string>();
 
   /**
    * ***ใบที่มี ADP code ติดอยู่กับรายการ*** (mazza 4 พ.ย. 2569 "3 ใบนี้ต้องไปอยู่รอเบิก")
