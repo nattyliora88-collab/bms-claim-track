@@ -125,10 +125,9 @@ export function hosxp_a_reset(): void {
 /** แปลงข้อความไทยจากฐาน tis620 (เฉพาะ MySQL ของ HOSxP บางเครื่อง) */
 export function hx_text<T>(s: T): T | string {
   if (!hx_config().tis620 || s === null || s === undefined || (s as unknown) === '') return s;
-  /* PORT: iconv(...//IGNORE) ของ PHP บน glibc คืน false เมื่อเจอไบต์ที่ TIS-620 ไม่มี
-     แล้วโค้ด PHP ถอยไปคืนสตริงดิบ - iconv-lite ใส่ U+FFFD แทน จึงคืนสตริงดิบเหมือนกัน */
-  const c = iconv.decode(Buffer.from(str(s), 'latin1'), 'tis620');
-  return c.includes('\ufffd') ? str(s) : c;
+  /* ทดสอบกับ PHP 8.2 จริงทั้ง 256 ไบต์แล้ว: iconv //IGNORE ทิ้งไบต์ที่แปลงไม่ได้ (ไม่คืน false)
+     iconv-lite ใส่ U+FFFD แทน จึงตัดทิ้งให้ได้ผลเท่ากัน */
+  return iconv.decode(Buffer.from(str(s), 'latin1'), 'tis620').replace(/\ufffd/g, '');
 }
 
 /** เช็คว่าต่อฐานได้ไหม + คืนข้อมูลสรุปไว้แสดงบนหน้าตั้งค่า */

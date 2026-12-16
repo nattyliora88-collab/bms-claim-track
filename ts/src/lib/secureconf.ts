@@ -65,6 +65,7 @@ function b64strict(s: string): Buffer | null {
  */
 export function ct_secure_key(): Buffer {
   const f = ct_secure_key_file();
+  keyBad = false; // PORT: PHP เริ่มคำขอใหม่ด้วย $GLOBALS ว่าง - ซ่อม app.key แล้วคำเตือนต้องหาย
   if (fs.existsSync(f)) {
     const k = b64strict(fs.readFileSync(f, 'utf8').trim());
     if (k && k.length === 32) return k;

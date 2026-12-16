@@ -17,7 +17,7 @@ export function round(value: number, precision = 0): number {
   tmp = Number(tmp.toPrecision(15));
   const r = tmp >= 0 ? Math.floor(tmp + 0.5) : Math.ceil(tmp - 0.5);
   const out = r / f;
-  return Number.isFinite(out) ? Number(out.toPrecision(15)) : value;
+  return Number.isFinite(out) ? (Number(out.toPrecision(15)) || out) : value; // || out: คง -0 ไว้ (PHP round(-0.03, 1) = -0)
 }
 
 /** PHP number_format() */

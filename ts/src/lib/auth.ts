@@ -69,8 +69,10 @@ function password_hash(p: string): string {
 }
 
 /** password_verify() - รับเฉพาะ bcrypt (ค่าตั้งต้นของ PHP) แบบอื่น = ไม่ตรง */
-function password_verify(p: string, hash: string): boolean {
-  try { return bcrypt.compareSync(p, hash); } catch { return false; }
+/* PORT: แบบ async - compareSync บล็อก event loop ~80ms ต่อครั้ง ยิงล็อกอินรัว ๆ แล้วทุกหน้าค้าง
+   (PHP แยก worker ต่อคำขอ ไม่มีปัญหานี้) */
+async function password_verify(p: string, hash: string): Promise<boolean> {
+  try { return await bcrypt.compare(p, hash); } catch { return false; }
 }
 
 /** สร้างตาราง app_user + บัญชี admin ตั้งต้น (ครั้งแรกครั้งเดียว) */
@@ -152,7 +154,7 @@ export async function auth_login(u: string, p: string): Promise<AuthUser | null>
   // 1) บัญชีของแอป (ตัวสำรอง / ผู้ดูแล)
   const row = auth_init().prepare('SELECT * FROM app_user WHERE LOWER(username) = LOWER(?) AND active = 1')
     .get(u) as Record<string, any> | undefined;
-  if (row && password_verify(p, String(row.pass_hash))) {
+  if (row && await password_verify(p, String(row.pass_hash))) {
     return { username: row.username, fullname: row.fullname,
              role: row.role, src: 'app' };
   }

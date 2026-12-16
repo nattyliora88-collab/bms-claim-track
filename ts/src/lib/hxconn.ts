@@ -31,6 +31,12 @@ export interface HxConn {
   column(sql: string, params?: Params): Promise<any[]>;
   /** fetchAll(PDO::FETCH_KEY_PAIR) */
   pairs(sql: string, params?: Params): Promise<Record<string, any>>;
+  /**
+   * แทน `SET statement_timeout = ms` ของ PHP ที่ตั้งให้คอนเนคชันของคำขอนั้น
+   * pool ใช้ร่วมกันทั้งโปรเซส ห้าม SET ลอย ๆ (ค่าจะติดคอนเนคชันไปโดนคำขออื่น)
+   * ตัวนี้ยืมคอนเนคชันเดียว ตั้งค่า รัน fn แล้ว RESET คืนก่อนปล่อยกลับ pool
+   */
+  withTimeout<T>(ms: number, fn: (c: HxConn) => Promise<T>): Promise<T>;
   close(): Promise<void>;
 }
 
@@ -84,64 +90,12 @@ function namedToPositional(sql: string, params?: Params): { sql: string; values:
   return { sql: s, values: vals };
 }
 
-async function makePg(c: HxConfig): Promise<HxConn> {
-  const pool = new pg.Pool({
-    host: c.host, port: c.port, database: c.name, user: c.user, password: c.pass,
-    max: 4,
-    connectionTimeoutMillis: 15000,
-    application_name: 'claim_track (BMS)',
-    // ฐาน HOSxP เป็น WIN874 - ให้ PostgreSQL แปลงเป็น UTF8 ตั้งแต่ต้นทาง
-    options: `-c client_encoding=UTF8 -c statement_timeout=${Math.trunc(c.timeout_ms)}`
-           + ' -c default_transaction_read_only=on -c lock_timeout=3s',
-  });
-  pool.on('error', () => { /* คอนเนคชันว่างหลุด - pool สร้างใหม่ให้เอง */ });
-  const run = async (sql: string, params?: Params) => {
-    const { text, values } = toPgSql(sql, params);
-    return pool.query({ text, values });
-  };
-  await pool.query('SELECT 1'); // PDO ต่อทันทีตอน new - ให้ error โผล่ที่ hx() เหมือนกัน
-  return {
-    driver: 'pgsql',
-    async query(sql, params) { return (await run(sql, params)).rows; },
-    async one(sql, params) { return (await run(sql, params)).rows[0] ?? null; },
-    async value(sql, params) {
-      const r = await run(sql, params);
-      if (!r.rows.length) return null;
-      return r.rows[0][r.fields[0].name];
-    },
-    async column(sql, params) {
-      const r = await run(sql, params);
-      const f = r.fields[0]?.name;
-      return f === undefined ? [] : r.rows.map((x) => x[f]);
-    },
-    async pairs(sql, params) {
-      const r = await run(sql, params);
-      const [a, b] = [r.fields[0]?.name, r.fields[1]?.name];
-      const o: Record<string, any> = {};
-      if (a !== undefined && b !== undefined) for (const x of r.rows) o[String(x[a])] = x[b];
-      return o;
-    },
-    async close() { await pool.end(); },
-  };
-}
+type Runner = (sql: string, params?: Params) => Promise<{ rows: Row[]; fields: { name: string }[] }>;
 
-async function makeMysql(c: HxConfig): Promise<HxConn> {
-  const pool = mysql.createPool({
-    host: c.host, port: c.port, database: c.name, user: c.user, password: c.pass,
-    connectionLimit: 4, connectTimeout: 15000, charset: 'utf8_general_ci',
-    dateStrings: true, supportBigNumbers: true, bigNumberStrings: true, decimalNumbers: false,
-  });
-  pool.on('connection', (conn) => {
-    conn.query(`SET SESSION MAX_EXECUTION_TIME=${Math.trunc(c.timeout_ms)}`);
-  });
-  const run = async (sql: string, params?: Params) => {
-    const p = namedToPositional(sql, params);
-    const [rows, fields] = await pool.query(p.sql, p.values);
-    return { rows: rows as Row[], fields: (fields ?? []) as { name: string }[] };
-  };
-  await pool.query('SELECT 1');
+/** query/one/value/column/pairs จากตัวรันคิวรีตัวเดียว (ใช้ทั้ง pool และคอนเนคชันที่ยืมมา) */
+function wrap(driver: 'pgsql' | 'mysql', run: Runner): Omit<HxConn, 'withTimeout' | 'close'> {
   return {
-    driver: 'mysql',
+    driver,
     async query(sql, params) { return (await run(sql, params)).rows as any; },
     async one(sql, params) { return ((await run(sql, params)).rows[0] ?? null) as any; },
     async value(sql, params) {
@@ -160,8 +114,74 @@ async function makeMysql(c: HxConfig): Promise<HxConn> {
       if (a !== undefined && b !== undefined) for (const x of r.rows) o[String(x[a])] = x[b];
       return o;
     },
+  };
+}
+
+async function makePg(c: HxConfig): Promise<HxConn> {
+  const pool = new pg.Pool({
+    host: c.host, port: c.port, database: c.name, user: c.user, password: c.pass,
+    max: 4,
+    connectionTimeoutMillis: 15000,
+    application_name: 'claim_track (BMS)',
+    // ฐาน HOSxP เป็น WIN874 - ให้ PostgreSQL แปลงเป็น UTF8 ตั้งแต่ต้นทาง
+    options: `-c client_encoding=UTF8 -c statement_timeout=${Math.trunc(c.timeout_ms)}`
+           + ' -c default_transaction_read_only=on -c lock_timeout=3s',
+  });
+  pool.on('error', () => { /* คอนเนคชันว่างหลุด - pool สร้างใหม่ให้เอง */ });
+  const run = async (sql: string, params?: Params) => {
+    const { text, values } = toPgSql(sql, params);
+    return pool.query({ text, values });
+  };
+  await pool.query('SELECT 1'); // PDO ต่อทันทีตอน new - ให้ error โผล่ที่ hx() เหมือนกัน
+  const base = wrap('pgsql', run);
+  const self: HxConn = {
+    ...base,
+    async withTimeout(ms, fn) {
+      const client = await pool.connect();
+      let broken: Error | undefined;
+      try {
+        await client.query(`SET statement_timeout = ${Math.trunc(ms)}`);
+        const sub: HxConn = {
+          ...wrap('pgsql', async (sql, params) => {
+            const { text, values } = toPgSql(sql, params);
+            return client.query({ text, values });
+          }),
+          withTimeout: (_ms, f) => f(sub),
+          async close() { /* คอนเนคชันยืม - ไม่ปิด */ },
+        };
+        return await fn(sub);
+      } finally {
+        try { await client.query('RESET statement_timeout'); } catch (e) { broken = e as Error; }
+        client.release(broken); // RESET ไม่ผ่าน = ทิ้งคอนเนคชันนี้ ไม่ให้ค่าค้างกลับเข้า pool
+      }
+    },
     async close() { await pool.end(); },
   };
+  return self;
+}
+
+async function makeMysql(c: HxConfig): Promise<HxConn> {
+  const pool = mysql.createPool({
+    host: c.host, port: c.port, database: c.name, user: c.user, password: c.pass,
+    connectionLimit: 4, connectTimeout: 15000, charset: 'utf8_general_ci',
+    dateStrings: true, supportBigNumbers: true, bigNumberStrings: true, decimalNumbers: false,
+  });
+  pool.on('connection', (conn) => {
+    conn.query(`SET SESSION MAX_EXECUTION_TIME=${Math.trunc(c.timeout_ms)}`);
+  });
+  const run = async (sql: string, params?: Params) => {
+    const p = namedToPositional(sql, params);
+    const [rows, fields] = await pool.query(p.sql, p.values);
+    return { rows: rows as Row[], fields: (fields ?? []) as { name: string }[] };
+  };
+  await pool.query('SELECT 1');
+  const self: HxConn = {
+    ...wrap('mysql', run),
+    // MySQL ตั้ง MAX_EXECUTION_TIME ไว้ทั้ง pool แล้ว - PHP ฝั่ง MySQL ก็ไม่ได้ปรับรายหน้า
+    withTimeout: (_ms, fn) => fn(self),
+    async close() { await pool.end(); },
+  };
+  return self;
 }
 
 /**
@@ -179,11 +199,27 @@ function connError(e: unknown): Error {
 }
 
 let conn: Promise<HxConn> | null = null;
+let connKey = '';
 
-/** คอนเนคชันเดียวต่อโปรเซส (PHP: static $pdo ต่อคำขอ) */
+/**
+ * pool เดียวต่อโปรเซส (PHP: static $pdo ต่อคำขอ)
+ * PHP อ่าน config.enc ใหม่ทุกคำขอ - reset_request_state() ล้างค่าที่จำไว้ แล้วตรงนี้เทียบ
+ * ถ้าค่าเชื่อมต่อเปลี่ยน (แก้จากหน้าตั้งค่า หรือมีคนวางไฟล์ใหม่) ปิด pool เก่าแล้วต่อใหม่
+ */
 export function hx(): Promise<HxConn> {
+  const key = JSON.stringify(hx_config());
+  if (conn && key !== connKey) {
+    const old = conn; conn = null;
+    old.then((x) => x.close()).catch(() => { /* */ });
+  }
+  connKey = key;
   if (!conn) {
     const c = hx_config();
+    /* host ว่าง = ยังไม่ได้ตั้งค่า - pg จะไปต่อ localhost เอง (PDO ไปทาง unix socket แล้วล้ม)
+       เครื่อง รพ. อาจมี PostgreSQL อื่นอยู่ในเครื่อง ห้ามเผลอไปต่อตัวนั้น ให้ล้มทันที */
+    if (c.host.trim() === '') {
+      return Promise.reject(new Error('ยังไม่ได้ตั้งค่าการเชื่อมต่อ HOSxP (host ว่าง)'));
+    }
     conn = (c.driver === 'mysql' ? makeMysql(c) : makePg(c)).catch((e) => { throw connError(e); });
     conn.catch(() => { conn = null; }); // ต่อไม่ติด - ครั้งหน้าลองใหม่
   }

@@ -160,8 +160,26 @@ export function ct_notsent_split(pdo: DB, monthId: number): Record<string, Recor
 
 let ct_db_pdo: DB | null = null;
 
+/* PORT: PHP เปิดฐานใหม่ทุกคำขอ จึงรัน migrate / เติมเดือนปัจจุบัน / เติมช่วงวันที่ ทุกคำขอ
+   (ลบเดือนปัจจุบันทิ้ง -> หน้าถัดไปมันกลับมา ตามที่ ct_ensure_current_month อธิบายไว้)
+   Node เก็บคอนเนคชันทั้งโปรเซส - reset_request_state() เรียก ct_db_request_reset()
+   แล้วครั้งแรกที่คำขอนั้นเรียก ct_db() จะรันสามขั้นนี้ใหม่ เหมือน PHP */
+let ct_db_request_fresh = false;
+export function ct_db_request_reset(): void {
+  ct_db_request_fresh = true;
+}
+
 export function ct_db(): DB {
-  if (ct_db_pdo !== null) return ct_db_pdo;
+  if (ct_db_pdo !== null) {
+    if (ct_db_request_fresh) {
+      ct_db_request_fresh = false;
+      ct_migrate(ct_db_pdo);
+      ct_ensure_current_month(ct_db_pdo);
+      ct_fill_ranges(ct_db_pdo);
+    }
+    return ct_db_pdo;
+  }
+  ct_db_request_fresh = false;
 
   const dir = path.dirname(CT_DB);
   if (!fs.existsSync(dir)) { try { fs.mkdirSync(dir, { recursive: true, mode: 0o777 }); } catch { /* @mkdir */ } }

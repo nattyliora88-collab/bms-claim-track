@@ -8,6 +8,18 @@
 export type PhpVal = string | PhpArr;
 export interface PhpArr { [k: string]: PhpVal }
 
+/**
+ * ***กัน prototype pollution*** - array ของ PHP ไม่มี prototype แต่ object ของ JS มี
+ * ชื่อฟิลด์ __proto__[x] เคยเขียนทับ Object.prototype ของทั้งโปรเซสได้โดยไม่ต้องล็อกอิน
+ * ทุก object ที่สร้างจากคำขอจึงไม่มี prototype และคีย์ต้องห้ามถูกทิ้ง
+ */
+const BAD_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+export const phpObj = (): PhpArr => Object.create(null) as PhpArr;
+
+/** max_input_vars / max_input_nesting_level ค่าตั้งต้นของ PHP - เกินแล้ว PHP ทิ้งส่วนที่เหลือ */
+export const MAX_INPUT_VARS = 1000;
+export const MAX_INPUT_NESTING = 64;
+
 /** เพิ่มค่า 1 คู่ลงใน target ตามกติกาของ php_register_variable */
 export function phpAssign(target: PhpArr, rawName: string, value: string): void {
   let name = rawName;
@@ -24,12 +36,14 @@ export function phpAssign(target: PhpArr, rawName: string, value: string): void 
   let m: RegExpExecArray | null;
   const re = /^\[([^\]]*)\]/;
   while (rest && (m = re.exec(rest))) { keys.push(m[1] === '' ? null : m[1]); rest = rest.slice(m[0].length); }
+  if (BAD_KEYS.has(base) || keys.some((x) => x !== null && BAD_KEYS.has(x))) return;
+  if (keys.length > MAX_INPUT_NESTING) return;
   if (!keys.length) { target[base] = value; return; }
   let cur: PhpArr = target;
   let k: string = base;
   for (const nk of keys) {
-    let next = cur[k];
-    if (typeof next !== 'object' || next === null) { next = {}; cur[k] = next; }
+    let next = Object.hasOwn(cur, k) ? cur[k] : undefined;
+    if (typeof next !== 'object' || next === null) { next = phpObj(); cur[k] = next; }
     cur = next;
     k = nk === null ? String(nextIndex(cur)) : nk;
   }
@@ -44,9 +58,11 @@ function nextIndex(a: PhpArr): number {
 
 /** แปลง query string แบบ PHP (+ เป็นช่องว่าง) */
 export function parsePhpQuery(qs: string): PhpArr {
-  const out: PhpArr = {};
+  const out = phpObj();
+  let count = 0;
   for (const part of qs.replace(/^\?/, '').split('&')) {
     if (part === '') continue;
+    if (++count > MAX_INPUT_VARS) break;
     const eq = part.indexOf('=');
     const dec = (s: string) => { try { return decodeURIComponent(s.replace(/\+/g, ' ')); } catch { return s; } };
     const name = dec(eq < 0 ? part : part.slice(0, eq));

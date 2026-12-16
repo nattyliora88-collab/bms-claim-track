@@ -94,3 +94,9 @@
     - ใช้ template literal ก้อนใหญ่ได้ แต่ระวัง backtick, `${` และ `\` ใน CSS/JS ที่ฝังอยู่
 13. `<?= $x ?>` ของค่าตัวเลข: PHP พิมพ์ float แบบ `(string)` = `php_float_str()` (ไม่ใช่ `String()`)
     `<?= true ?>` = '1', `<?= false ?>` / `<?= null ?>` = ''
+14. `SET statement_timeout` รายหน้าของ PHP -> `(await hx()).withTimeout(ms, async (p) => { ... })`
+    ห้าม `p.query('SET ...')` ตรง ๆ - pool ใช้ร่วมทั้งโปรเซส ค่าจะติดไปโดนคำขออื่น (เช่น sync ที่คิวรีนาน)
+15. object ที่สร้างจากข้อมูลคำขอ (`req.get` / `req.post` ...) ไม่มี prototype (`Object.create(null)`)
+    ใช้ `Object.hasOwn(o, k)` แทน `k in o` / `o.hasOwnProperty(k)`
+16. ข้อจำกัดที่รู้ของ `phpJson()`: float ที่เป็นจำนวนเต็ม (PHP พิมพ์ `10.0`), เลขยกกำลัง (`1.0e-5`), `-0`
+    ยังไม่เหมือน PHP - ตอนนี้ไม่มีหน้าไหนส่งค่าแบบนี้ ถ้าเพิ่ม API ใหม่ต้องเทียบเอง
