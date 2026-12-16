@@ -71,3 +71,26 @@
 10. ***ค่า float ที่เขียนลง SQLite ต้องผ่าน `pdo_float()` จาก php.ts*** - PDO ของ PHP bind ทุกค่าเป็นสตริง
     ทศนิยมเลยถูกตัดเหลือ 14 หลักก่อนลงฐาน (-1140.1499999999999 -> -1140.15) better-sqlite3 เก็บเต็ม
     ถ้าไม่ผ่านตัวนี้ฐานจะไม่ตรงกับ PHP · `(string)$float` -> `php_float_str()`
+
+## เฟส 2: หน้าเว็บ (`<หน้า>.php` -> `src/pages/<หน้า>.ts`, `api/x.php` -> `src/pages/api/x.ts`)
+
+ตัวอย่างที่ port แล้ว: `src/pages/login.ts`, `src/pages/api/save.ts` - อ่านก่อนเริ่ม
+โครง: `src/web/page.ts` (PageReq / PageOut), `src/web/phpreq.ts` (`str()` แทน `(string)($_GET['x'] ?? '')`)
+
+11. หน้า = `const page: Page = async (req, out) => { ... }; export default page;`
+    - `$_GET` / `$_POST` / `$_REQUEST` / `$_FILES` / `php://input` -> `req.get` / `req.post` / `req.request` / `req.files` / `req.rawBody`
+    - `$_SERVER['REQUEST_METHOD']` -> `req.method` · `$_SERVER['REQUEST_URI']` -> `req.requestUri`
+    - `echo` / HTML นอก `<?php` -> `out.echo(...)` · `header('Location: x'); exit;` -> `throw out.redirect('x')`
+    - `header('X: y')` -> `out.header('X', 'y')` · `http_response_code(n)` -> `out.code(n)` · `exit;` -> `throw out.exit()`
+    - `echo json_encode($a, JSON_UNESCAPED_UNICODE); exit;` -> `throw out.json(a)` (แปลง `/` เป็น `\/` เหมือน PHP)
+    - ใน `try/catch` ที่ครอบ `throw out.xxx()` ต้องโยน PageExit ต่อ: `if (e instanceof PageExit) throw e;`
+    - `auth_require()` บรรทัดแรก: ตัวเซิร์ฟเวอร์ทำให้แล้ว (routes.ts) ไม่ต้องเรียกซ้ำ
+    - `auth_user()` -> `auth_user(req.session)` · `auth_display_name()` -> `auth_display_name(auth_user(req.session))`
+    - `@set_time_limit(0)` -> ลบได้ (Node ไม่มี) ใส่คอมเมนต์ไว้
+12. ***HTML ต้องตรงกับ PHP ทุกไบต์*** (มีชุดเทียบอัตโนมัติ) กติกาช่องว่างของ PHP:
+    - ***ขึ้นบรรทัดใหม่ที่อยู่ติด `?>` ทันทีถูกกลืนหาย*** (ทั้ง `?>` ของ `<?php ... ?>` และ `<?= ... ?>`)
+      เช่น `<?php if ($x): ?>\n<p>` ออกมาเป็น `<p>` ไม่มี \n นำหน้า
+    - ช่องว่าง/ย่อหน้าก่อน `<?php` ยังอยู่ตามเดิม
+    - ใช้ template literal ก้อนใหญ่ได้ แต่ระวัง backtick, `${` และ `\` ใน CSS/JS ที่ฝังอยู่
+13. `<?= $x ?>` ของค่าตัวเลข: PHP พิมพ์ float แบบ `(string)` = `php_float_str()` (ไม่ใช่ `String()`)
+    `<?= true ?>` = '1', `<?= false ?>` / `<?= null ?>` = ''

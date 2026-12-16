@@ -7,7 +7,7 @@
   "scripts": {
     "build": "tsc -p .",
     "typecheck": "tsc -p . --noEmit",
-    "start": "node dist/server.js",
+    "start": "node dist/web/server.js",
     "cron": "node dist/cron_sync.js",
     "test": "node --import tsx --test test/*.test.ts"
   },

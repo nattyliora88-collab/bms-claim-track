@@ -133,3 +133,19 @@ export function php_float_str(n: number): string {
 export function pdo_float(n: number): number {
   return Number.isFinite(n) ? Number(php_float_str(n)) : n;
 }
+
+/** urlencode() ของ PHP - เข้ารหัสทุกตัวยกเว้น A-Z a-z 0-9 - _ . และช่องว่างเป็น + */
+export function urlencode(s: unknown): string {
+  return Array.from(Buffer.from(String(s ?? ''), 'utf8'))
+    .map((b) => {
+      const c = String.fromCharCode(b);
+      if (/[A-Za-z0-9_.-]/.test(c)) return c;
+      if (b === 0x20) return '+';
+      return '%' + b.toString(16).toUpperCase().padStart(2, '0');
+    }).join('');
+}
+
+/** rawurlencode() ของ PHP - เหมือน urlencode แต่ช่องว่างเป็น %20 และไม่เข้ารหัส ~ */
+export function rawurlencode(s: unknown): string {
+  return urlencode(s).replace(/\+/g, '%20').replace(/%7E/g, '~');
+}
